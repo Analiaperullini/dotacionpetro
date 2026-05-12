@@ -1,0 +1,1727 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Control de Dotación de Personal</title>
+  <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.0/dist/chart.umd.min.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/xlsx@0.18.5/dist/xlsx.full.min.js"></script>
+  <style>
+    :root {
+      --bg-main: #0f1117;
+      --bg-card: #1a1d27;
+      --bg-card2: #20243a;
+      --accent: #4f8ef7;
+      --accent2: #7c5cfc;
+      --accent3: #22d3a5;
+      --accent4: #f7b731;
+      --accent5: #f7564a;
+      --text-primary: #e8ecf5;
+      --text-secondary: #8a93b0;
+      --border: #2a2f45;
+      --shadow: 0 4px 24px rgba(0,0,0,0.45);
+      --radius: 14px;
+      --bg-overlay: rgba(8,10,18,.82);
+      --chart-grid: rgba(42,47,69,.5);
+      --tooltip-bg: #1a1d27;
+      --tooltip-border: #2a2f45;
+      --tooltip-title: #e8ecf5;
+      --tooltip-body: #8a93b0;
+    }
+
+    [data-theme="light"] {
+      --bg-main: #eef0f7;
+      --bg-card: #ffffff;
+      --bg-card2: #f4f6fc;
+      --accent: #2f6fe8;
+      --accent2: #6340d4;
+      --accent3: #0ea87a;
+      --accent4: #c98a00;
+      --accent5: #d93b31;
+      --text-primary: #1a1d2e;
+      --text-secondary: #5a6480;
+      --border: #d4d9ed;
+      --shadow: 0 4px 24px rgba(0,0,0,0.10);
+      --bg-overlay: rgba(180,185,210,.72);
+      --chart-grid: rgba(200,205,225,.7);
+      --tooltip-bg: #ffffff;
+      --tooltip-border: #d4d9ed;
+      --tooltip-title: #1a1d2e;
+      --tooltip-body: #5a6480;
+    }
+
+    * { margin: 0; padding: 0; box-sizing: border-box; }
+
+    body {
+      background: var(--bg-main);
+      color: var(--text-primary);
+      font-family: 'Segoe UI', system-ui, -apple-system, sans-serif;
+      min-height: 100vh;
+    }
+
+    /* ── SIDEBAR ── */
+    .sidebar {
+      position: fixed; top: 0; left: 0;
+      width: 220px; height: 100vh;
+      background: var(--bg-card);
+      border-right: 1px solid var(--border);
+      display: flex; flex-direction: column;
+      z-index: 100;
+    }
+    .sidebar-logo {
+      padding: 28px 24px 20px;
+      display: flex; align-items: center; gap: 12px;
+      border-bottom: 1px solid var(--border);
+    }
+    .logo-icon {
+      width: 36px; height: 36px;
+      background: linear-gradient(135deg, var(--accent), var(--accent2));
+      border-radius: 10px;
+      display: flex; align-items: center; justify-content: center;
+      font-size: 18px;
+    }
+    .logo-text { font-size: 13px; font-weight: 700; color: var(--text-primary); line-height: 1.3; }
+    .logo-sub  { font-size: 10px; color: var(--text-secondary); font-weight: 400; }
+
+    .sidebar-nav { padding: 16px 12px; flex: 1; }
+    .nav-label { font-size: 10px; letter-spacing: .12em; color: var(--text-secondary); text-transform: uppercase; padding: 8px 12px 4px; }
+    .nav-item {
+      display: flex; align-items: center; gap: 10px;
+      padding: 10px 14px; border-radius: 8px; cursor: pointer;
+      font-size: 13px; color: var(--text-secondary); margin-bottom: 2px;
+      transition: background .15s, color .15s;
+    }
+    .nav-item:hover { background: var(--bg-card2); color: var(--text-primary); }
+    .nav-item.active { background: linear-gradient(90deg,rgba(79,142,247,.18),transparent); color: var(--accent); font-weight: 600; }
+    .nav-icon { font-size: 16px; width: 20px; text-align: center; }
+
+    .sidebar-footer {
+      padding: 16px 20px; border-top: 1px solid var(--border);
+      font-size: 11px; color: var(--text-secondary);
+    }
+    .sidebar-footer span { display: block; }
+
+    /* ── TOPBAR ── */
+    .topbar {
+      position: fixed; top: 0; left: 220px; right: 0; height: 60px;
+      background: var(--bg-card);
+      border-bottom: 1px solid var(--border);
+      display: flex; align-items: center; justify-content: space-between;
+      padding: 0 28px; z-index: 99;
+    }
+    .topbar-title { font-size: 16px; font-weight: 600; }
+    .topbar-title span { color: var(--accent); }
+    .topbar-right { display: flex; align-items: center; gap: 16px; }
+    .topbar-date { font-size: 12px; color: var(--text-secondary); }
+    .badge-live {
+      background: rgba(34,211,165,.15); color: var(--accent3);
+      font-size: 11px; font-weight: 600; padding: 3px 10px; border-radius: 20px;
+      border: 1px solid rgba(34,211,165,.3);
+      display: flex; align-items: center; gap: 5px;
+    }
+    .badge-live::before {
+      content:''; width:6px; height:6px; border-radius:50%;
+      background: var(--accent3); display: inline-block;
+      animation: pulse 1.4s infinite;
+    }
+    @keyframes pulse { 0%,100%{opacity:1} 50%{opacity:.3} }
+
+    .avatar {
+      width: 34px; height: 34px; border-radius: 50%;
+      background: linear-gradient(135deg, var(--accent), var(--accent2));
+      display: flex; align-items: center; justify-content: center;
+      font-size: 13px; font-weight: 700; cursor: pointer;
+    }
+
+    /* ── MAIN ── */
+    .main {
+      margin-left: 220px;
+      padding: 80px 28px 36px;
+      min-height: 100vh;
+    }
+
+    /* ── FILTERS ── */
+    .filters-bar {
+      display: flex; gap: 12px; align-items: center; margin-bottom: 24px; flex-wrap: wrap;
+    }
+    .filter-select {
+      background: var(--bg-card); border: 1px solid var(--border);
+      color: var(--text-primary); padding: 8px 14px; border-radius: 8px;
+      font-size: 12px; cursor: pointer; outline: none;
+    }
+    .filter-select:focus { border-color: var(--accent); }
+    .btn-refresh {
+      margin-left: auto;
+      background: linear-gradient(135deg, var(--accent), var(--accent2));
+      border: none; color: #fff; padding: 8px 18px; border-radius: 8px;
+      font-size: 12px; font-weight: 600; cursor: pointer;
+      display: flex; align-items: center; gap: 6px;
+      transition: opacity .15s;
+    }
+    .btn-refresh:hover { opacity: .85; }
+
+    /* ── KPI CARDS ── */
+    .kpi-grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(200px, 1fr));
+      gap: 16px; margin-bottom: 24px;
+    }
+    .kpi-card {
+      background: var(--bg-card); border: 1px solid var(--border);
+      border-radius: var(--radius); padding: 22px 20px;
+      position: relative; overflow: hidden;
+      transition: transform .15s, border-color .15s;
+    }
+    .kpi-card:hover { transform: translateY(-2px); border-color: var(--accent); }
+    .kpi-card::after {
+      content: ''; position: absolute; top: 0; left: 0; right: 0; height: 3px;
+      border-radius: var(--radius) var(--radius) 0 0;
+    }
+    .kpi-card.blue::after   { background: linear-gradient(90deg, var(--accent), var(--accent2)); }
+    .kpi-card.green::after  { background: linear-gradient(90deg, var(--accent3), #0fa872); }
+    .kpi-card.yellow::after { background: linear-gradient(90deg, var(--accent4), #e0a800); }
+    .kpi-card.red::after    { background: linear-gradient(90deg, var(--accent5), #c0392b); }
+    .kpi-card.purple::after { background: linear-gradient(90deg, var(--accent2), #5b21b6); }
+
+    .kpi-header { display: flex; align-items: center; justify-content: space-between; margin-bottom: 12px; }
+    .kpi-label  { font-size: 11px; color: var(--text-secondary); text-transform: uppercase; letter-spacing: .08em; font-weight: 600; }
+    .kpi-icon   { font-size: 20px; }
+    .kpi-value  { font-size: 34px; font-weight: 700; line-height: 1; margin-bottom: 6px; }
+    .kpi-delta  { font-size: 12px; display: flex; align-items: center; gap: 4px; }
+    .delta-up   { color: var(--accent3); }
+    .delta-down { color: var(--accent5); }
+    .delta-neutral { color: var(--text-secondary); }
+    .kpi-sub    { font-size: 11px; color: var(--text-secondary); margin-top: 2px; }
+
+    /* ── ROW CHARTS ── */
+    .charts-row {
+      display: grid;
+      grid-template-columns: 2fr 1fr;
+      gap: 16px; margin-bottom: 24px;
+    }
+    @media (max-width: 1100px) { .charts-row { grid-template-columns: 1fr; } }
+
+    .chart-card {
+      background: var(--bg-card); border: 1px solid var(--border);
+      border-radius: var(--radius); padding: 22px;
+    }
+    .chart-header { display: flex; align-items: center; justify-content: space-between; margin-bottom: 18px; }
+    .chart-title  { font-size: 14px; font-weight: 600; }
+    .chart-sub    { font-size: 11px; color: var(--text-secondary); margin-top: 2px; }
+    .chart-actions { display: flex; gap: 6px; }
+    .chip {
+      font-size: 11px; padding: 4px 10px; border-radius: 20px;
+      cursor: pointer; border: 1px solid var(--border); background: transparent;
+      color: var(--text-secondary); transition: all .15s;
+    }
+    .chip.active, .chip:hover { background: rgba(79,142,247,.15); color: var(--accent); border-color: var(--accent); }
+
+    .chart-wrap { position: relative; }
+    .chart-wrap canvas { max-height: 280px; }
+
+    /* ── DONUT LEGEND ── */
+    .donut-legend { margin-top: 16px; display: flex; flex-direction: column; gap: 8px; }
+    .legend-item  { display: flex; align-items: center; gap: 8px; font-size: 12px; }
+    .legend-dot   { width: 10px; height: 10px; border-radius: 3px; flex-shrink: 0; }
+    .legend-label { flex: 1; color: var(--text-secondary); }
+    .legend-pct   { font-weight: 600; }
+
+    /* ── SECOND ROW ── */
+    .bottom-row {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 16px; margin-bottom: 24px;
+    }
+    @media (max-width: 900px) { .bottom-row { grid-template-columns: 1fr; } }
+
+    /* ── TABLE ── */
+    .table-wrap { overflow-x: auto; }
+    table { width: 100%; border-collapse: collapse; font-size: 12px; }
+    thead tr { border-bottom: 1px solid var(--border); }
+    th { padding: 8px 12px; text-align: left; color: var(--text-secondary); font-weight: 600; text-transform: uppercase; font-size: 10px; letter-spacing: .08em; }
+    td { padding: 10px 12px; border-bottom: 1px solid rgba(42,47,69,.5); }
+    tbody tr:hover { background: rgba(79,142,247,.04); }
+    tbody tr:last-child td { border-bottom: none; }
+
+    .status-badge {
+      font-size: 10px; font-weight: 600; padding: 3px 8px; border-radius: 20px;
+      display: inline-block;
+    }
+    .status-active   { background: rgba(34,211,165,.15); color: var(--accent3); }
+    .status-absent   { background: rgba(247,87,74,.15);  color: var(--accent5); }
+    .status-vacation { background: rgba(79,142,247,.15); color: var(--accent); }
+    .status-license  { background: rgba(247,183,49,.15); color: var(--accent4); }
+
+    /* ── TREND LINE CHART ── */
+    .trend-wrap canvas { max-height: 200px; }
+
+    /* ── COMPANY CARDS MINI ── */
+    .company-grid {
+      display: grid; grid-template-columns: repeat(2,1fr); gap: 10px; margin-bottom: 24px;
+    }
+    .company-mini {
+      background: var(--bg-card); border: 1px solid var(--border);
+      border-radius: 10px; padding: 14px 16px;
+      display: flex; align-items: center; gap: 12px;
+      transition: border-color .15s;
+    }
+    .company-mini:hover { border-color: var(--accent); }
+    .co-logo {
+      width: 40px; height: 40px; border-radius: 10px;
+      display: flex; align-items: center; justify-content: center;
+      font-size: 18px; flex-shrink: 0;
+    }
+    .co-info { flex: 1; min-width: 0; }
+    .co-name  { font-size: 12px; font-weight: 700; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+    .co-count { font-size: 22px; font-weight: 800; line-height: 1.1; }
+    .co-bar-bg { height: 4px; background: var(--border); border-radius: 2px; margin-top: 6px; }
+    .co-bar    { height: 4px; border-radius: 2px; }
+
+    /* ── THEME TOGGLE ── */
+    .theme-toggle {
+      width: 34px; height: 34px; border-radius: 50%;
+      border: 1px solid var(--border);
+      background: var(--bg-card2);
+      color: var(--text-secondary);
+      font-size: 16px; cursor: pointer;
+      display: flex; align-items: center; justify-content: center;
+      transition: all .2s;
+    }
+    .theme-toggle:hover { border-color: var(--accent); color: var(--accent); background: var(--bg-card); }
+
+    /* ── SCROLLBAR ── */
+    ::-webkit-scrollbar { width: 6px; height: 6px; }
+    ::-webkit-scrollbar-track { background: transparent; }
+    ::-webkit-scrollbar-thumb { background: var(--border); border-radius: 3px; }
+
+    /* ══════════════════════════════════════════
+       IMPORT MODAL
+    ══════════════════════════════════════════ */
+    .modal-overlay {
+      display: none; position: fixed; inset: 0; z-index: 999;
+      background: var(--bg-overlay); backdrop-filter: blur(6px);
+      align-items: center; justify-content: center;
+    }
+    .modal-overlay.open { display: flex; }
+
+    .modal {
+      background: var(--bg-card); border: 1px solid var(--border);
+      border-radius: 18px; width: min(860px, 96vw); max-height: 90vh;
+      display: flex; flex-direction: column; overflow: hidden;
+      box-shadow: 0 24px 64px rgba(0,0,0,.7);
+      animation: slideUp .22s ease;
+    }
+    @keyframes slideUp { from { transform: translateY(28px); opacity: 0; } to { transform: none; opacity: 1; } }
+
+    .modal-header {
+      padding: 22px 28px 18px; border-bottom: 1px solid var(--border);
+      display: flex; align-items: center; justify-content: space-between; flex-shrink: 0;
+    }
+    .modal-header-left { display: flex; align-items: center; gap: 12px; }
+    .modal-icon {
+      width: 40px; height: 40px; border-radius: 10px;
+      background: linear-gradient(135deg,#22d3a5,#4f8ef7);
+      display: flex; align-items: center; justify-content: center; font-size: 20px;
+    }
+    .modal-title  { font-size: 15px; font-weight: 700; }
+    .modal-subtitle { font-size: 11px; color: var(--text-secondary); margin-top: 1px; }
+    .modal-close {
+      width: 32px; height: 32px; border-radius: 8px; border: 1px solid var(--border);
+      background: transparent; color: var(--text-secondary); font-size: 16px;
+      cursor: pointer; display: flex; align-items: center; justify-content: center;
+      transition: all .15s;
+    }
+    .modal-close:hover { background: rgba(247,87,74,.12); color: var(--accent5); border-color: var(--accent5); }
+
+    /* STEPPER */
+    .stepper {
+      display: flex; align-items: center; gap: 0; padding: 16px 28px;
+      border-bottom: 1px solid var(--border); flex-shrink: 0;
+    }
+    .step {
+      display: flex; align-items: center; gap: 8px;
+      font-size: 12px; color: var(--text-secondary); flex: 1;
+    }
+    .step-num {
+      width: 24px; height: 24px; border-radius: 50%;
+      background: var(--border); color: var(--text-secondary);
+      display: flex; align-items: center; justify-content: center;
+      font-size: 11px; font-weight: 700; flex-shrink: 0; transition: all .2s;
+    }
+    .step.active .step-num { background: var(--accent); color: #fff; }
+    .step.done  .step-num  { background: var(--accent3); color: #fff; }
+    .step.active { color: var(--text-primary); font-weight: 600; }
+    .step.done   { color: var(--accent3); }
+    .step-line { flex: 1; height: 1px; background: var(--border); margin: 0 8px; }
+    .step-line.done { background: var(--accent3); }
+
+    /* MODAL BODY / STEPS */
+    .modal-body { padding: 24px 28px; overflow-y: auto; flex: 1; }
+
+    /* Step 1 – Drop zone */
+    .dropzone {
+      border: 2px dashed var(--border); border-radius: 14px;
+      padding: 48px 24px; text-align: center; cursor: pointer;
+      transition: all .2s; position: relative;
+    }
+    .dropzone:hover, .dropzone.drag-over {
+      border-color: var(--accent); background: rgba(79,142,247,.04);
+    }
+    .dropzone input[type=file] {
+      position: absolute; inset: 0; opacity: 0; cursor: pointer; width: 100%; height: 100%;
+    }
+    .dz-icon   { font-size: 48px; margin-bottom: 12px; }
+    .dz-title  { font-size: 15px; font-weight: 600; margin-bottom: 6px; }
+    .dz-sub    { font-size: 12px; color: var(--text-secondary); }
+    .dz-formats {
+      display: flex; gap: 8px; justify-content: center; margin-top: 16px;
+    }
+    .fmt-tag {
+      font-size: 10px; padding: 3px 10px; border-radius: 20px;
+      background: rgba(79,142,247,.12); color: var(--accent);
+      border: 1px solid rgba(79,142,247,.25); font-weight: 600; letter-spacing: .04em;
+    }
+
+    /* File info bar */
+    .file-info {
+      display: none; align-items: center; gap: 12px;
+      background: rgba(34,211,165,.08); border: 1px solid rgba(34,211,165,.2);
+      border-radius: 10px; padding: 12px 16px; margin-top: 14px;
+    }
+    .file-info.visible { display: flex; }
+    .fi-icon  { font-size: 22px; }
+    .fi-name  { font-size: 13px; font-weight: 600; color: var(--accent3); }
+    .fi-meta  { font-size: 11px; color: var(--text-secondary); }
+    .fi-remove {
+      margin-left: auto; background: none; border: none; color: var(--text-secondary);
+      cursor: pointer; font-size: 18px; padding: 2px 6px; border-radius: 6px;
+      transition: color .15s;
+    }
+    .fi-remove:hover { color: var(--accent5); }
+
+    /* Sheet selector */
+    .sheet-select-wrap {
+      display: none; margin-top: 14px;
+      align-items: center; gap: 10px; flex-wrap: wrap;
+    }
+    .sheet-select-wrap.visible { display: flex; }
+    .sheet-select-wrap label { font-size: 12px; color: var(--text-secondary); }
+
+    /* Step 2 – Mapping */
+    .mapping-grid {
+      display: grid; grid-template-columns: 1fr 1fr; gap: 12px;
+    }
+    .map-row {
+      background: var(--bg-card2); border: 1px solid var(--border);
+      border-radius: 10px; padding: 14px 16px;
+      display: flex; flex-direction: column; gap: 6px;
+    }
+    .map-field {
+      display: flex; align-items: center; gap: 6px;
+      font-size: 12px; font-weight: 600;
+    }
+    .map-field-icon { font-size: 14px; }
+    .map-select {
+      background: var(--bg-card); border: 1px solid var(--border);
+      color: var(--text-primary); padding: 6px 10px; border-radius: 7px;
+      font-size: 12px; width: 100%; outline: none; cursor: pointer;
+    }
+    .map-select:focus { border-color: var(--accent); }
+    .conf-badge {
+      display: inline-flex; align-items: center; gap: 4px;
+      font-size: 10px; padding: 2px 8px; border-radius: 20px; font-weight: 600;
+    }
+    .conf-high   { background: rgba(34,211,165,.12); color: var(--accent3); border: 1px solid rgba(34,211,165,.2); }
+    .conf-medium { background: rgba(247,183,49,.12); color: var(--accent4); border: 1px solid rgba(247,183,49,.2); }
+    .conf-low    { background: rgba(247,87,74,.12);  color: var(--accent5); border: 1px solid rgba(247,87,74,.2); }
+    .conf-none   { background: rgba(138,147,176,.1); color: var(--text-secondary); border: 1px solid var(--border); }
+
+    /* Info box */
+    .info-box {
+      display: flex; gap: 10px; align-items: flex-start;
+      background: rgba(79,142,247,.07); border: 1px solid rgba(79,142,247,.2);
+      border-radius: 10px; padding: 12px 14px; margin-bottom: 16px; font-size: 12px;
+      color: var(--text-secondary);
+    }
+    .info-box-icon { font-size: 16px; flex-shrink: 0; }
+
+    /* Step 3 – Preview */
+    .preview-stats {
+      display: flex; gap: 10px; flex-wrap: wrap; margin-bottom: 16px;
+    }
+    .pstat {
+      background: var(--bg-card2); border: 1px solid var(--border);
+      border-radius: 8px; padding: 10px 16px; text-align: center; flex: 1; min-width: 100px;
+    }
+    .pstat-val  { font-size: 20px; font-weight: 700; }
+    .pstat-lbl  { font-size: 10px; color: var(--text-secondary); text-transform: uppercase; margin-top: 2px; }
+    .preview-table-wrap { overflow-x: auto; max-height: 260px; border-radius: 8px; border: 1px solid var(--border); }
+    .preview-table-wrap table { width: 100%; }
+    .preview-table-wrap th { background: var(--bg-card2); position: sticky; top: 0; z-index: 1; }
+
+    /* Warnings */
+    .warn-list { margin-top: 14px; display: flex; flex-direction: column; gap: 6px; }
+    .warn-item {
+      display: flex; gap: 8px; align-items: center;
+      font-size: 11px; color: var(--accent4);
+      background: rgba(247,183,49,.07); border: 1px solid rgba(247,183,49,.15);
+      border-radius: 7px; padding: 7px 12px;
+    }
+
+    /* Step 4 – Success */
+    .success-body { text-align: center; padding: 32px 0; }
+    .success-anim { font-size: 64px; margin-bottom: 16px; animation: popIn .35s ease; }
+    @keyframes popIn { from { transform: scale(0); } to { transform: scale(1); } }
+    .success-title { font-size: 20px; font-weight: 700; margin-bottom: 8px; }
+    .success-sub   { font-size: 13px; color: var(--text-secondary); max-width: 380px; margin: 0 auto 24px; line-height: 1.6; }
+    .import-summary {
+      display: flex; gap: 10px; justify-content: center; flex-wrap: wrap;
+    }
+    .is-card {
+      background: var(--bg-card2); border: 1px solid var(--border);
+      border-radius: 10px; padding: 12px 20px; text-align: center;
+    }
+    .is-val  { font-size: 22px; font-weight: 800; }
+    .is-lbl  { font-size: 10px; color: var(--text-secondary); text-transform: uppercase; }
+
+    /* Modal footer */
+    .modal-footer {
+      padding: 16px 28px; border-top: 1px solid var(--border);
+      display: flex; align-items: center; justify-content: space-between; flex-shrink: 0;
+    }
+    .btn-secondary {
+      background: transparent; border: 1px solid var(--border); color: var(--text-secondary);
+      padding: 8px 18px; border-radius: 8px; font-size: 12px; font-weight: 600; cursor: pointer;
+      transition: all .15s;
+    }
+    .btn-secondary:hover { border-color: var(--text-secondary); color: var(--text-primary); }
+    .btn-primary {
+      background: linear-gradient(135deg, var(--accent3), #0fa872);
+      border: none; color: #fff; padding: 8px 22px; border-radius: 8px;
+      font-size: 12px; font-weight: 700; cursor: pointer; transition: opacity .15s;
+      display: flex; align-items: center; gap: 6px;
+    }
+    .btn-primary:hover { opacity: .88; }
+    .btn-primary:disabled { opacity: .4; cursor: not-allowed; }
+    .btn-danger {
+      background: rgba(247,87,74,.12); border: 1px solid rgba(247,87,74,.25);
+      color: var(--accent5); padding: 8px 18px; border-radius: 8px;
+      font-size: 12px; font-weight: 600; cursor: pointer; transition: opacity .15s;
+    }
+
+    /* Sidebar import button highlight */
+    .nav-item.import-btn {
+      background: rgba(34,211,165,.08);
+      border: 1px solid rgba(34,211,165,.18);
+      color: var(--accent3);
+    }
+    .nav-item.import-btn:hover { background: rgba(34,211,165,.15); }
+
+    /* Progress bar */
+    .progress-wrap { margin: 10px 0 0; }
+    .progress-bar-bg { height: 4px; background: var(--border); border-radius: 2px; overflow: hidden; }
+    .progress-bar-fill { height: 100%; background: linear-gradient(90deg,var(--accent),var(--accent2)); border-radius: 2px; transition: width .3s; }
+  </style>
+</head>
+<body>
+
+<!-- SIDEBAR -->
+<aside class="sidebar">
+  <div class="sidebar-logo">
+    <img src="clear.jpeg" alt="Clear Petroleum" style="height:36px;width:auto;border-radius:6px;object-fit:contain;">
+    <div>
+      <div class="logo-text">Clear Petroleum</div>
+      <div class="logo-sub">Control de Dotación</div>
+    </div>
+  </div>
+  <nav class="sidebar-nav">
+    <div class="nav-label">Principal</div>
+    <div class="nav-item active"><span class="nav-icon">📊</span> Dashboard</div>
+    <div class="nav-item"><span class="nav-icon">👤</span> Personal</div>
+    <div class="nav-item"><span class="nav-icon">🏢</span> Empresas</div>
+    <div class="nav-item"><span class="nav-icon">📅</span> Altas y Bajas</div>
+    <div class="nav-label">Reportes</div>
+    <div class="nav-item"><span class="nav-icon">📈</span> Ausentismo</div>
+    <div class="nav-item"><span class="nav-icon">📋</span> Legajos</div>
+    <div class="nav-label">Datos</div>
+    <div class="nav-item import-btn" onclick="openImport()"><span class="nav-icon">📥</span> Importar Excel</div>
+    <div class="nav-item"><span class="nav-icon">⚙️</span> Configuración</div>
+  </nav>
+  <div class="sidebar-footer">
+    <span>Última actualización</span>
+    <span id="last-update" style="color:var(--accent3)"></span>
+  </div>
+</aside>
+
+<!-- TOPBAR -->
+<header class="topbar">
+  <div class="topbar-title">Control de <span>Dotación</span></div>
+  <div class="topbar-right">
+    <div class="topbar-date" id="topbar-date"></div>
+    <div class="badge-live">EN VIVO</div>
+    <button class="theme-toggle" id="theme-toggle" onclick="toggleTheme()" title="Cambiar tema"></button>
+    <div class="avatar">CAP</div>
+  </div>
+</header>
+
+<!-- ══════════════════════════════════════════
+     IMPORT MODAL
+══════════════════════════════════════════ -->
+<div class="modal-overlay" id="importModal">
+  <div class="modal">
+
+    <!-- HEADER -->
+    <div class="modal-header">
+      <div class="modal-header-left">
+        <div class="modal-icon">📥</div>
+        <div>
+          <div class="modal-title">Importar datos desde Excel</div>
+          <div class="modal-subtitle">Actualización inteligente del dashboard</div>
+        </div>
+      </div>
+      <button class="modal-close" onclick="closeImport()">✕</button>
+    </div>
+
+    <!-- STEPPER -->
+    <div class="stepper" id="stepper">
+      <div class="step active" id="step-ind-1"><div class="step-num">1</div>Archivo</div>
+      <div class="step-line" id="line-1"></div>
+      <div class="step" id="step-ind-2"><div class="step-num">2</div>Mapeo</div>
+      <div class="step-line" id="line-2"></div>
+      <div class="step" id="step-ind-3"><div class="step-num">3</div>Vista previa</div>
+      <div class="step-line" id="line-3"></div>
+      <div class="step" id="step-ind-4"><div class="step-num">4</div>Importar</div>
+    </div>
+
+    <!-- BODY -->
+    <div class="modal-body" id="modal-body">
+
+      <!-- ─── STEP 1: UPLOAD ─── -->
+      <div id="step1">
+        <div class="info-box">
+          <span class="info-box-icon">💡</span>
+          <span>El sistema detecta automáticamente columnas de <strong>nombre, empresa, sector, tipo, fecha, estado, dotación y ausentismo</strong>. No necesitás un formato específico.</span>
+        </div>
+
+        <div class="dropzone" id="dropzone"
+          ondragover="dzDragOver(event)" ondragleave="dzDragLeave(event)" ondrop="dzDrop(event)">
+          <input type="file" id="file-input" accept=".xlsx,.xls,.csv" onchange="handleFile(this.files[0])">
+          <div class="dz-icon">📊</div>
+          <div class="dz-title">Arrastrá tu archivo aquí</div>
+          <div class="dz-sub">o hacé click para seleccionar</div>
+          <div class="dz-formats">
+            <span class="fmt-tag">XLSX</span>
+            <span class="fmt-tag">XLS</span>
+            <span class="fmt-tag">CSV</span>
+          </div>
+        </div>
+
+        <div class="file-info" id="file-info">
+          <span class="fi-icon">📗</span>
+          <div>
+            <div class="fi-name" id="fi-name">—</div>
+            <div class="fi-meta" id="fi-meta">—</div>
+          </div>
+          <button class="fi-remove" onclick="removeFile()" title="Quitar archivo">✕</button>
+        </div>
+
+        <div class="sheet-select-wrap" id="sheet-select-wrap">
+          <label>Hoja a importar:</label>
+          <select class="filter-select" id="sheet-select" onchange="onSheetChange()"></select>
+          <span class="conf-badge conf-high" id="rows-detected" style="display:none"></span>
+        </div>
+      </div>
+
+      <!-- ─── STEP 2: MAPPING ─── -->
+      <div id="step2" style="display:none">
+        <div class="info-box">
+          <span class="info-box-icon">🧠</span>
+          <span>Mapeamos automáticamente tus columnas. Podés ajustar las asignaciones antes de importar. Las columnas con <strong>confianza alta</strong> ya están listas.</span>
+        </div>
+        <div class="mapping-grid" id="mapping-grid"></div>
+      </div>
+
+      <!-- ─── STEP 3: PREVIEW ─── -->
+      <div id="step3" style="display:none">
+        <div class="preview-stats" id="preview-stats"></div>
+        <div class="preview-table-wrap">
+          <table>
+            <thead><tr id="preview-thead"></tr></thead>
+            <tbody id="preview-tbody"></tbody>
+          </table>
+        </div>
+        <div class="warn-list" id="warn-list"></div>
+      </div>
+
+      <!-- ─── STEP 4: SUCCESS ─── -->
+      <div id="step4" style="display:none">
+        <div class="success-body">
+          <div class="success-anim">✅</div>
+          <div class="success-title">¡Datos importados correctamente!</div>
+          <div class="success-sub" id="success-sub">El dashboard fue actualizado con la información del archivo Excel.</div>
+          <div class="import-summary" id="import-summary"></div>
+        </div>
+      </div>
+
+    </div><!-- /modal-body -->
+
+    <!-- FOOTER -->
+    <div class="modal-footer">
+      <button class="btn-secondary" id="btn-back" onclick="stepBack()" style="display:none">← Atrás</button>
+      <div style="display:flex;gap:10px;margin-left:auto">
+        <button class="btn-secondary" onclick="closeImport()">Cancelar</button>
+        <button class="btn-primary" id="btn-next" onclick="stepNext()" disabled>
+          Siguiente →
+        </button>
+      </div>
+    </div>
+
+  </div>
+</div>
+
+<!-- MAIN CONTENT -->
+<main class="main">
+
+  <!-- FILTERS -->
+  <div class="filters-bar">
+    <select class="filter-select" id="filter-empresa" onchange="applyFilters()">
+      <option value="all">Todas las empresas</option>
+      <option value="clear">Clear Petroleum</option>
+      <option value="andina">Andina</option>
+      <option value="endurance">Endurance</option>
+    </select>
+    <select class="filter-select" id="filter-mes" onchange="applyFilters()">
+      <option value="4">Abril 2026</option>
+      <option value="3">Marzo 2026</option>
+      <option value="2">Febrero 2026</option>
+      <option value="1">Enero 2026</option>
+    </select>
+    <select class="filter-select">
+      <option>Todos los sectores</option>
+      <option>Operaciones</option>
+      <option>Administración</option>
+      <option>Logística</option>
+    </select>
+    <button class="btn-refresh" style="background:linear-gradient(135deg,#22d3a5,#0fa872);margin-left:0" onclick="openImport()">📥 Importar Excel</button>
+    <button class="btn-refresh" onclick="refreshData()">↻ Actualizar</button>
+  </div>
+
+  <!-- KPI CARDS -->
+  <div class="kpi-grid">
+    <div class="kpi-card blue">
+      <div class="kpi-header">
+        <div class="kpi-label">Dotación Total</div>
+        <div class="kpi-icon">👥</div>
+      </div>
+      <div class="kpi-value" id="kpi-total">—</div>
+      <div class="kpi-delta delta-up" id="kpi-total-delta">▲ +12 vs mes anterior</div>
+      <div class="kpi-sub">Empleados activos</div>
+    </div>
+    <div class="kpi-card yellow">
+      <div class="kpi-header">
+        <div class="kpi-label">Ausentismo</div>
+        <div class="kpi-icon">🚫</div>
+      </div>
+      <div class="kpi-value" id="kpi-ausentismo">—</div>
+      <div class="kpi-delta delta-up" id="kpi-aus-delta">▲ +0.3% vs mes anterior</div>
+      <div class="kpi-sub">Tasa del mes en curso</div>
+    </div>
+    <div class="kpi-card green">
+      <div class="kpi-header">
+        <div class="kpi-label">Altas del Mes</div>
+        <div class="kpi-icon">🟢</div>
+      </div>
+      <div class="kpi-value" id="kpi-altas">—</div>
+      <div class="kpi-delta delta-up" id="kpi-altas-delta">▲ +3 vs mes anterior</div>
+      <div class="kpi-sub">Ingresos en el período</div>
+    </div>
+    <div class="kpi-card red">
+      <div class="kpi-header">
+        <div class="kpi-label">Bajas del Mes</div>
+        <div class="kpi-icon">🔴</div>
+      </div>
+      <div class="kpi-value" id="kpi-bajas">—</div>
+      <div class="kpi-delta delta-down" id="kpi-bajas-delta">▼ -1 vs mes anterior</div>
+      <div class="kpi-sub">Egresos en el período</div>
+    </div>
+    <div class="kpi-card purple">
+      <div class="kpi-header">
+        <div class="kpi-label">Rotación</div>
+        <div class="kpi-icon">🔄</div>
+      </div>
+      <div class="kpi-value" id="kpi-rotacion">—</div>
+      <div class="kpi-delta delta-neutral" id="kpi-rot-delta">→ Igual al mes anterior</div>
+      <div class="kpi-sub">Índice mensual</div>
+    </div>
+  </div>
+
+  <!-- CHARTS ROW 1 -->
+  <div class="charts-row">
+    <div class="chart-card">
+      <div class="chart-header">
+        <div>
+          <div class="chart-title">Dotación por Empresa</div>
+          <div class="chart-sub">Distribución de personal activo</div>
+        </div>
+        <div class="chart-actions">
+          <button class="chip active" onclick="toggleChartType(this,'bar')">Barras</button>
+          <button class="chip" onclick="toggleChartType(this,'horizontalBar')">Horizontal</button>
+        </div>
+      </div>
+      <div class="chart-wrap">
+        <canvas id="chartEmpresas"></canvas>
+      </div>
+    </div>
+
+    <div class="chart-card">
+      <div class="chart-header">
+        <div>
+          <div class="chart-title">Distribución</div>
+          <div class="chart-sub">% por empresa</div>
+        </div>
+      </div>
+      <div class="chart-wrap" style="display:flex;justify-content:center;">
+        <canvas id="chartDonut" style="max-height:200px;max-width:200px;"></canvas>
+      </div>
+      <div class="donut-legend" id="donut-legend"></div>
+    </div>
+  </div>
+
+  <!-- COMPANY MINI CARDS -->
+  <div class="company-grid" id="company-grid"></div>
+
+  <!-- CHARTS ROW 2 -->
+  <div class="bottom-row">
+    <div class="chart-card">
+      <div class="chart-header">
+        <div>
+          <div class="chart-title">Evolución Mensual</div>
+          <div class="chart-sub">Altas vs Bajas – últimos 6 meses</div>
+        </div>
+      </div>
+      <div class="trend-wrap">
+        <canvas id="chartTrend"></canvas>
+      </div>
+    </div>
+
+    <div class="chart-card">
+      <div class="chart-header">
+        <div>
+          <div class="chart-title">Ausentismo por Empresa</div>
+          <div class="chart-sub">Tasa % del mes en curso</div>
+        </div>
+      </div>
+      <div class="chart-wrap">
+        <canvas id="chartAusentismo"></canvas>
+      </div>
+    </div>
+  </div>
+
+  <!-- TABLE -->
+  <div class="chart-card">
+    <div class="chart-header">
+      <div>
+        <div class="chart-title">Movimientos del Período</div>
+        <div class="chart-sub">Altas, bajas y novedades recientes</div>
+      </div>
+      <div class="chart-actions">
+        <input id="table-search" type="text" placeholder="Buscar..." class="filter-select" style="width:160px" oninput="filterTable(this.value)">
+      </div>
+    </div>
+    <div class="table-wrap">
+      <table id="movements-table">
+        <thead>
+          <tr>
+            <th>#</th>
+            <th>Apellido y Nombre</th>
+            <th>Empresa</th>
+            <th>Sector</th>
+            <th>Tipo</th>
+            <th>Fecha</th>
+            <th>Estado</th>
+          </tr>
+        </thead>
+        <tbody id="table-body"></tbody>
+      </table>
+    </div>
+  </div>
+
+</main>
+
+<script>
+// ──────────────────────────────────────────────
+//  THEME
+// ──────────────────────────────────────────────
+function getTheme() { return document.documentElement.getAttribute('data-theme') || 'dark'; }
+
+function applyTheme(theme, rebuild = false) {
+  document.documentElement.setAttribute('data-theme', theme);
+  document.getElementById('theme-toggle').textContent = theme === 'light' ? '🌙' : '☀️';
+  localStorage.setItem('rrhh-theme', theme);
+  Chart.defaults.color = theme === 'light' ? '#5a6480' : '#8a93b0';
+  if (rebuild) rebuildAllCharts();
+}
+
+function toggleTheme() {
+  applyTheme(getTheme() === 'dark' ? 'light' : 'dark', true);
+}
+
+function tooltipDefaults() {
+  const s = getComputedStyle(document.documentElement);
+  return {
+    backgroundColor: s.getPropertyValue('--tooltip-bg').trim(),
+    borderColor:     s.getPropertyValue('--tooltip-border').trim(),
+    borderWidth: 1,
+    titleColor:      s.getPropertyValue('--tooltip-title').trim(),
+    bodyColor:       s.getPropertyValue('--tooltip-body').trim(),
+  };
+}
+
+function chartGridColor() {
+  return getComputedStyle(document.documentElement).getPropertyValue('--chart-grid').trim();
+}
+
+function rebuildAllCharts() {
+  const filter = document.getElementById('filter-empresa')?.value || 'all';
+  buildChartEmpresas(filter);
+  buildChartDonut(filter);
+  buildChartTrend();
+  buildChartAusentismo(filter);
+}
+
+// ──────────────────────────────────────────────
+//  DATA
+// ──────────────────────────────────────────────
+const DATA = {
+  empresas: [
+    { id: 'clear',     name: 'Clear Petroleum', dotacion: 312, color: '#4f8ef7', icon: '🛢️' },
+    { id: 'andina',    name: 'Andina',           dotacion: 245, color: '#7c5cfc', icon: '⛰️' },
+    { id: 'endurance', name: 'Endurance',         dotacion: 134, color: '#f7b731', icon: '🏗️' },
+  ],
+  ausentismo: { clear: 4.2, andina: 3.8, endurance: 2.9 },
+  altas:  { clear: 14, andina: 9, endurance: 5 },
+  bajas:  { clear:  6, andina: 4, endurance: 2 },
+  trend: {
+    labels: ['Nov', 'Dic', 'Ene', 'Feb', 'Mar', 'Abr'],
+    altas: [28, 32, 19, 24, 31, 35],
+    bajas: [12, 15, 11, 13, 14, 15],
+  },
+  movements: [
+    { nombre: 'García, María',        empresa: 'Clear Petroleum', sector: 'Operaciones',    tipo: 'Alta',       fecha: '02/04/2026', estado: 'active'   },
+    { nombre: 'López, Juan Carlos',   empresa: 'Andina',          sector: 'Administración', tipo: 'Alta',       fecha: '03/04/2026', estado: 'active'   },
+    { nombre: 'Martínez, Pedro A.',   empresa: 'Endurance',        sector: 'Operaciones',    tipo: 'Alta',       fecha: '07/04/2026', estado: 'active'   },
+    { nombre: 'Sánchez, Laura B.',    empresa: 'Clear Petroleum',  sector: 'Logística',      tipo: 'Licencia',   fecha: '08/04/2026', estado: 'license'  },
+    { nombre: 'Fernández, Diego',     empresa: 'Andina',           sector: 'Operaciones',    tipo: 'Alta',       fecha: '09/04/2026', estado: 'active'   },
+    { nombre: 'Ruiz, Carlos H.',      empresa: 'Endurance',        sector: 'Logística',      tipo: 'Vacaciones', fecha: '11/04/2026', estado: 'vacation' },
+    { nombre: 'Ramírez, Sofía',       empresa: 'Clear Petroleum',  sector: 'Operaciones',    tipo: 'Alta',       fecha: '12/04/2026', estado: 'active'   },
+    { nombre: 'Díaz, Roberto L.',     empresa: 'Andina',           sector: 'Administración', tipo: 'Baja',       fecha: '14/04/2026', estado: 'absent'   },
+    { nombre: 'Vargas, Luis A.',      empresa: 'Endurance',        sector: 'Logística',      tipo: 'Alta',       fecha: '16/04/2026', estado: 'active'   },
+    { nombre: 'Acosta, Valentina',    empresa: 'Clear Petroleum',  sector: 'SSOMA',          tipo: 'Alta',       fecha: '16/04/2026', estado: 'active'   },
+    { nombre: 'Medina, Facundo',      empresa: 'Andina',           sector: 'Operaciones',    tipo: 'Licencia',   fecha: '16/04/2026', estado: 'license'  },
+    { nombre: 'Suárez, Claudia',      empresa: 'Endurance',        sector: 'Administración', tipo: 'Alta',       fecha: '17/04/2026', estado: 'active'   },
+    { nombre: 'Romero, Agustín',      empresa: 'Clear Petroleum',  sector: 'Operaciones',    tipo: 'Baja',       fecha: '17/04/2026', estado: 'absent'   },
+    { nombre: 'Castro, Lorena',       empresa: 'Andina',           sector: 'RRHH',           tipo: 'Alta',       fecha: '18/04/2026', estado: 'active'   },
+    { nombre: 'Flores, Natalia',      empresa: 'Clear Petroleum',  sector: 'Administración', tipo: 'Alta',       fecha: '18/04/2026', estado: 'active'   },
+    { nombre: 'Gutiérrez, Emanuel',   empresa: 'Endurance',        sector: 'Operaciones',    tipo: 'Alta',       fecha: '18/04/2026', estado: 'active'   },
+    { nombre: 'Paz, Daniela',         empresa: 'Andina',           sector: 'Logística',      tipo: 'Baja',       fecha: '19/04/2026', estado: 'absent'   },
+    { nombre: 'Rivas, Tomás',         empresa: 'Clear Petroleum',  sector: 'Mantenimiento',  tipo: 'Alta',       fecha: '19/04/2026', estado: 'active'   },
+    { nombre: 'Benítez, Santiago',    empresa: 'Endurance',        sector: 'Operaciones',    tipo: 'Licencia',   fecha: '19/04/2026', estado: 'license'  },
+    { nombre: 'Álvarez, Mónica',      empresa: 'Clear Petroleum',  sector: 'RRHH',           tipo: 'Alta',       fecha: '19/04/2026', estado: 'active'   },
+    { nombre: 'Silva, Rodrigo',       empresa: 'Andina',           sector: 'Mantenimiento',  tipo: 'Alta',       fecha: '19/04/2026', estado: 'active'   },
+    { nombre: 'Campos, Esteban',      empresa: 'Clear Petroleum',  sector: 'Operaciones',    tipo: 'Vacaciones', fecha: '19/04/2026', estado: 'vacation' },
+    { nombre: 'Ríos, Cecilia',        empresa: 'Endurance',        sector: 'Logística',      tipo: 'Alta',       fecha: '19/04/2026', estado: 'active'   },
+  ]
+};
+
+// ──────────────────────────────────────────────
+//  CHARTS INSTANCES
+// ──────────────────────────────────────────────
+let chartEmpresas, chartDonut, chartTrend, chartAusentismo;
+
+const CHART_DEFAULTS = {
+  color: '#e8ecf5',
+  plugins: { legend: { display: false } },
+  scales: {
+    x: { ticks: { color: '#8a93b0', font: { size: 11 } }, grid: { color: 'rgba(42,47,69,.6)' } },
+    y: { ticks: { color: '#8a93b0', font: { size: 11 } }, grid: { color: 'rgba(42,47,69,.6)' } }
+  }
+};
+
+Chart.defaults.color = '#8a93b0';
+Chart.defaults.font.family = "'Segoe UI', system-ui, sans-serif";
+
+// ──────────────────────────────────────────────
+//  INIT
+// ──────────────────────────────────────────────
+function init() {
+  const saved = localStorage.getItem('rrhh-theme') || 'dark';
+  applyTheme(saved);
+  setDates();
+  buildKPIs();
+  buildCompanyCards();
+  buildChartEmpresas();
+  buildChartDonut();
+  buildChartTrend();
+  buildChartAusentismo();
+  buildTable(DATA.movements);
+}
+
+function setDates() {
+  const now = new Date();
+  document.getElementById('topbar-date').textContent =
+    now.toLocaleDateString('es-AR', { weekday:'long', year:'numeric', month:'long', day:'numeric' });
+  document.getElementById('last-update').textContent =
+    now.toLocaleTimeString('es-AR', { hour:'2-digit', minute:'2-digit' });
+}
+
+// ──────────────────────────────────────────────
+//  KPIs
+// ──────────────────────────────────────────────
+function buildKPIs(filter = 'all') {
+  const emps = filter === 'all' ? DATA.empresas : DATA.empresas.filter(e => e.id === filter);
+  const total = emps.reduce((a,e) => a + e.dotacion, 0);
+  const altas = emps.reduce((a,e) => a + DATA.altas[e.id],  0);
+  const bajas = emps.reduce((a,e) => a + DATA.bajas[e.id],  0);
+  const ausSum = emps.reduce((a,e) => a + DATA.ausentismo[e.id], 0);
+  const ausPct = (ausSum / emps.length).toFixed(1);
+  const rotPct = ((bajas / total) * 100).toFixed(1);
+
+  animateVal('kpi-total', total, '');
+  animateVal('kpi-ausentismo', ausPct, '%');
+  animateVal('kpi-altas', altas, '');
+  animateVal('kpi-bajas', bajas, '');
+  animateVal('kpi-rotacion', rotPct, '%');
+}
+
+function animateVal(id, target, suffix) {
+  const el = document.getElementById(id);
+  const start = 0;
+  const dur = 900;
+  const t0 = performance.now();
+  const isFloat = String(target).includes('.');
+  function tick(now) {
+    const p = Math.min((now - t0) / dur, 1);
+    const ease = 1 - Math.pow(1 - p, 3);
+    const val = start + (parseFloat(target) - start) * ease;
+    el.textContent = (isFloat ? val.toFixed(1) : Math.round(val)) + suffix;
+    if (p < 1) requestAnimationFrame(tick);
+  }
+  requestAnimationFrame(tick);
+}
+
+// ──────────────────────────────────────────────
+//  COMPANY MINI CARDS
+// ──────────────────────────────────────────────
+function buildCompanyCards(filter = 'all') {
+  const emps = filter === 'all' ? DATA.empresas : DATA.empresas.filter(e => e.id === filter);
+  const maxDot = Math.max(...DATA.empresas.map(e => e.dotacion));
+  const grid = document.getElementById('company-grid');
+  grid.innerHTML = emps.map(e => `
+    <div class="company-mini">
+      <div class="co-logo" style="background:${e.color}22">
+        ${e.id === 'clear'
+          ? `<img src="clear.jpeg" alt="Clear Petroleum" style="width:100%;height:100%;object-fit:contain;border-radius:8px;">`
+          : e.icon}
+      </div>
+      <div class="co-info">
+        <div class="co-name">${e.name}</div>
+        <div class="co-count" style="color:${e.color}">${e.dotacion}</div>
+        <div class="co-bar-bg">
+          <div class="co-bar" style="width:${(e.dotacion/maxDot*100).toFixed(0)}%;background:${e.color}"></div>
+        </div>
+      </div>
+    </div>
+  `).join('');
+}
+
+// ──────────────────────────────────────────────
+//  CHART: EMPRESAS BAR
+// ──────────────────────────────────────────────
+function buildChartEmpresas(filter = 'all') {
+  const emps = filter === 'all' ? DATA.empresas : DATA.empresas.filter(e => e.id === filter);
+  const ctx = document.getElementById('chartEmpresas').getContext('2d');
+  if (chartEmpresas) chartEmpresas.destroy();
+
+  const tt1 = tooltipDefaults();
+  const grid1 = chartGridColor();
+  const tickColor1 = getComputedStyle(document.documentElement).getPropertyValue('--text-secondary').trim();
+  chartEmpresas = new Chart(ctx, {
+    type: 'bar',
+    data: {
+      labels: emps.map(e => e.name),
+      datasets: [{
+        label: 'Dotación',
+        data: emps.map(e => e.dotacion),
+        backgroundColor: emps.map(e => e.color + 'cc'),
+        borderColor: emps.map(e => e.color),
+        borderWidth: 2,
+        borderRadius: 8,
+        borderSkipped: false,
+      }]
+    },
+    options: {
+      responsive: true,
+      plugins: {
+        legend: { display: false },
+        tooltip: { ...tt1, callbacks: { label: ctx => ` ${ctx.parsed.y} empleados` } }
+      },
+      scales: {
+        x: { ticks: { color: tickColor1, font: { size: 12 } }, grid: { color: grid1 } },
+        y: { ticks: { color: tickColor1, font: { size: 11 } }, grid: { color: grid1 }, beginAtZero: true }
+      }
+    }
+  });
+}
+
+// ──────────────────────────────────────────────
+//  CHART: DONUT
+// ──────────────────────────────────────────────
+function buildChartDonut(filter = 'all') {
+  const emps = filter === 'all' ? DATA.empresas : DATA.empresas.filter(e => e.id === filter);
+  const total = emps.reduce((a,e) => a + e.dotacion, 0);
+  const ctx = document.getElementById('chartDonut').getContext('2d');
+  if (chartDonut) chartDonut.destroy();
+
+  const tt2 = tooltipDefaults();
+  const borderCol = getComputedStyle(document.documentElement).getPropertyValue('--bg-card').trim();
+  chartDonut = new Chart(ctx, {
+    type: 'doughnut',
+    data: {
+      labels: emps.map(e => e.name),
+      datasets: [{
+        data: emps.map(e => e.dotacion),
+        backgroundColor: emps.map(e => e.color + 'dd'),
+        borderColor: borderCol,
+        borderWidth: 3,
+        hoverOffset: 8,
+      }]
+    },
+    options: {
+      responsive: true,
+      cutout: '72%',
+      plugins: {
+        legend: { display: false },
+        tooltip: { ...tt2, callbacks: { label: ctx => ` ${ctx.parsed} (${(ctx.parsed/total*100).toFixed(1)}%)` } }
+      }
+    }
+  });
+
+  const legend = document.getElementById('donut-legend');
+  legend.innerHTML = emps.map(e => `
+    <div class="legend-item">
+      <div class="legend-dot" style="background:${e.color}"></div>
+      <span class="legend-label">${e.name}</span>
+      <span class="legend-pct" style="color:${e.color}">${(e.dotacion/total*100).toFixed(1)}%</span>
+    </div>
+  `).join('');
+}
+
+// ──────────────────────────────────────────────
+//  CHART: TREND
+// ──────────────────────────────────────────────
+function buildChartTrend() {
+  const ctx = document.getElementById('chartTrend').getContext('2d');
+  if (chartTrend) chartTrend.destroy();
+
+  const gradAltas = ctx.createLinearGradient(0,0,0,180);
+  gradAltas.addColorStop(0,'rgba(34,211,165,.3)');
+  gradAltas.addColorStop(1,'rgba(34,211,165,.0)');
+
+  const gradBajas = ctx.createLinearGradient(0,0,0,180);
+  gradBajas.addColorStop(0,'rgba(247,87,74,.3)');
+  gradBajas.addColorStop(1,'rgba(247,87,74,.0)');
+
+  const tt3 = tooltipDefaults();
+  const grid3 = chartGridColor();
+  const tickColor3 = getComputedStyle(document.documentElement).getPropertyValue('--text-secondary').trim();
+  chartTrend = new Chart(ctx, {
+    type: 'line',
+    data: {
+      labels: DATA.trend.labels,
+      datasets: [
+        {
+          label: 'Altas',
+          data: DATA.trend.altas,
+          borderColor: '#22d3a5', borderWidth: 2,
+          backgroundColor: gradAltas, fill: true,
+          tension: .4, pointBackgroundColor: '#22d3a5', pointRadius: 4,
+        },
+        {
+          label: 'Bajas',
+          data: DATA.trend.bajas,
+          borderColor: '#f7564a', borderWidth: 2,
+          backgroundColor: gradBajas, fill: true,
+          tension: .4, pointBackgroundColor: '#f7564a', pointRadius: 4,
+        }
+      ]
+    },
+    options: {
+      responsive: true,
+      plugins: {
+        legend: { display: true, labels: { color: tickColor3, usePointStyle: true, pointStyleWidth: 8 } },
+        tooltip: tt3,
+      },
+      scales: {
+        x: { ticks: { color: tickColor3, font:{ size:11 } }, grid: { color: grid3 } },
+        y: { ticks: { color: tickColor3, font:{ size:11 } }, grid: { color: grid3 }, beginAtZero: true }
+      }
+    }
+  });
+}
+
+// ──────────────────────────────────────────────
+//  CHART: AUSENTISMO
+// ──────────────────────────────────────────────
+function buildChartAusentismo(filter = 'all') {
+  const emps = filter === 'all' ? DATA.empresas : DATA.empresas.filter(e => e.id === filter);
+  const ctx = document.getElementById('chartAusentismo').getContext('2d');
+  if (chartAusentismo) chartAusentismo.destroy();
+
+  const tt4 = tooltipDefaults();
+  const grid4 = chartGridColor();
+  const tickColor4 = getComputedStyle(document.documentElement).getPropertyValue('--text-secondary').trim();
+  chartAusentismo = new Chart(ctx, {
+    type: 'bar',
+    data: {
+      labels: emps.map(e => e.name),
+      datasets: [{
+        label: 'Ausentismo %',
+        data: emps.map(e => DATA.ausentismo[e.id]),
+        backgroundColor: emps.map(e => e.color + '99'),
+        borderColor: emps.map(e => e.color),
+        borderWidth: 2,
+        borderRadius: 6,
+        borderSkipped: false,
+      }]
+    },
+    options: {
+      indexAxis: 'y',
+      responsive: true,
+      plugins: {
+        legend: { display: false },
+        tooltip: { ...tt4, callbacks: { label: ctx => ` ${ctx.parsed.x}%` } }
+      },
+      scales: {
+        x: { ticks: { color: tickColor4, font:{ size:11 }, callback: v => v+'%' }, grid: { color: grid4 } },
+        y: { ticks: { color: tickColor4, font:{ size:12 } }, grid: { display: false } }
+      }
+    }
+  });
+}
+
+// ──────────────────────────────────────────────
+//  TABLE
+// ──────────────────────────────────────────────
+const statusMap = {
+  active:   ['Activo',    'status-active'],
+  absent:   ['Baja',      'status-absent'],
+  vacation: ['Vacaciones','status-vacation'],
+  license:  ['Licencia',  'status-license'],
+};
+function buildTable(data) {
+  const tbody = document.getElementById('table-body');
+  tbody.innerHTML = data.map((r,i) => {
+    const [label, cls] = statusMap[r.estado] || ['—',''];
+    return `<tr>
+      <td style="color:var(--text-secondary)">${i+1}</td>
+      <td style="font-weight:600">${r.nombre}</td>
+      <td>${r.empresa}</td>
+      <td style="color:var(--text-secondary)">${r.sector}</td>
+      <td>${r.tipo}</td>
+      <td style="color:var(--text-secondary)">${r.fecha}</td>
+      <td><span class="status-badge ${cls}">${label}</span></td>
+    </tr>`;
+  }).join('');
+}
+
+function filterTable(q) {
+  const filtered = DATA.movements.filter(r =>
+    Object.values(r).some(v => v.toLowerCase().includes(q.toLowerCase()))
+  );
+  buildTable(filtered);
+}
+
+// ──────────────────────────────────────────────
+//  FILTERS & REFRESH
+// ──────────────────────────────────────────────
+function applyFilters() {
+  const filter = document.getElementById('filter-empresa').value;
+  buildKPIs(filter);
+  buildCompanyCards(filter);
+  buildChartEmpresas(filter);
+  buildChartDonut(filter);
+  buildChartAusentismo(filter);
+  // Filter table
+  const filtered = filter === 'all'
+    ? DATA.movements
+    : DATA.movements.filter(r => {
+        const emp = DATA.empresas.find(e => e.id === filter);
+        return emp && r.empresa === emp.name;
+      });
+  buildTable(filtered);
+}
+
+let chartType = 'bar';
+function toggleChartType(btn, type) {
+  document.querySelectorAll('.chart-actions .chip').forEach(c => c.classList.remove('active'));
+  btn.classList.add('active');
+  const filter = document.getElementById('filter-empresa').value;
+  buildChartEmpresas(filter);
+}
+
+function refreshData() {
+  // Simulate a slight random variation
+  DATA.empresas.forEach(e => {
+    e.dotacion += Math.round((Math.random() - 0.5) * 4);
+    if (e.dotacion < 50) e.dotacion = 50;
+  });
+  setDates();
+  applyFilters();
+  buildChartTrend();
+}
+
+// ──────────────────────────────────────────────
+//  BOOT
+// ──────────────────────────────────────────────
+document.addEventListener('DOMContentLoaded', init);
+
+// ══════════════════════════════════════════════
+//  IMPORT ENGINE
+// ══════════════════════════════════════════════
+
+// ─── State ───
+const IMP = {
+  step: 1,
+  workbook: null,
+  sheetData: [],   // raw rows from selected sheet (array of objects)
+  headers: [],     // original column names
+  mapping: {},     // fieldKey -> colName  e.g. {nombre:'APELLIDO Y NOMBRE', empresa:'EMPRESA', ...}
+  parsed: [],      // cleaned rows after mapping
+  warnings: [],
+  fileInfo: null,
+};
+
+// ─── Target fields with synonyms for fuzzy detection ───
+const FIELDS = [
+  { key:'nombre',      label:'Apellido y Nombre', icon:'👤', required:true,
+    synonyms:['nombre','apellido','empleado','personal','trabajador','agente','legajo nombre','apellido y nombre','nombre y apellido'] },
+  { key:'empresa',     label:'Empresa',           icon:'🏢', required:true,
+    synonyms:['empresa','compania','compañia','sociedad','razon social','razón social','org','organizacion'] },
+  { key:'sector',      label:'Sector / Área',     icon:'🗂️', required:false,
+    synonyms:['sector','area','área','departamento','depto','gerencia','division','división'] },
+  { key:'tipo',        label:'Tipo Movimiento',   icon:'🔄', required:false,
+    synonyms:['tipo','movimiento','novedad','motivo','causa','evento','tipo movimiento','tipo de movimiento'] },
+  { key:'fecha',       label:'Fecha',             icon:'📅', required:false,
+    synonyms:['fecha','date','dia','día','fecha ingreso','fecha baja','fecha movimiento','f.ingreso'] },
+  { key:'estado',      label:'Estado',            icon:'🔵', required:false,
+    synonyms:['estado','status','situacion','situación','condicion','condición'] },
+  { key:'dotacion',    label:'Dotación',          icon:'🔢', required:false,
+    synonyms:['dotacion','dotación','cantidad','cant','total','headcount','hc','personas','empleados'] },
+  { key:'ausentismo',  label:'Ausentismo %',      icon:'📉', required:false,
+    synonyms:['ausentismo','ausente','ausencia','tasa aus','falta','faltas','inasistencia'] },
+];
+
+// ─── Normalize string for comparison ───
+function norm(s) {
+  return String(s).toLowerCase()
+    .normalize('NFD').replace(/[\u0300-\u036f]/g,'')
+    .replace(/[^a-z0-9 ]/g,' ').trim();
+}
+
+// ─── Fuzzy score: how many tokens of synonym appear in header ───
+function matchScore(header, synonyms) {
+  const h = norm(header);
+  let best = 0;
+  for (const syn of synonyms) {
+    const s = norm(syn);
+    if (h === s) return 100;
+    if (h.includes(s) || s.includes(h)) { best = Math.max(best, 80); continue; }
+    const tokens = s.split(' ');
+    const matched = tokens.filter(t => h.includes(t)).length;
+    best = Math.max(best, Math.round(matched / tokens.length * 60));
+  }
+  return best;
+}
+
+// ─── Auto-map headers to fields ───
+function autoMap(headers) {
+  const mapping = {};
+  const confidence = {};
+  const used = new Set();
+
+  for (const field of FIELDS) {
+    let bestScore = 0, bestCol = null;
+    for (const h of headers) {
+      if (used.has(h)) continue;
+      const score = matchScore(h, field.synonyms);
+      if (score > bestScore) { bestScore = score; bestCol = h; }
+    }
+    if (bestScore >= 40) {
+      mapping[field.key] = bestCol;
+      confidence[field.key] = bestScore >= 80 ? 'high' : bestScore >= 55 ? 'medium' : 'low';
+      used.add(bestCol);
+    } else {
+      mapping[field.key] = '';
+      confidence[field.key] = 'none';
+    }
+  }
+  return { mapping, confidence };
+}
+
+// ─── Parse Excel/CSV with SheetJS ───
+function parseWorkbook(file) {
+  return new Promise((resolve, reject) => {
+    const reader = new FileReader();
+    reader.onload = e => {
+      try {
+        const data = new Uint8Array(e.target.result);
+        const wb = XLSX.read(data, { type:'array', cellDates:true });
+        resolve(wb);
+      } catch(err) { reject(err); }
+    };
+    reader.onerror = reject;
+    reader.readAsArrayBuffer(file);
+  });
+}
+
+function sheetToObjects(wb, sheetName) {
+  const ws = wb.Sheets[sheetName];
+  const rows = XLSX.utils.sheet_to_json(ws, { defval: '' });
+  return rows;
+}
+
+// ─── Format file size ───
+function fmtSize(bytes) {
+  if (bytes < 1024) return bytes + ' B';
+  if (bytes < 1048576) return (bytes/1024).toFixed(1) + ' KB';
+  return (bytes/1048576).toFixed(1) + ' MB';
+}
+
+// ─── Format Excel date ───
+function fmtDate(val) {
+  if (!val) return '';
+  if (val instanceof Date) return val.toLocaleDateString('es-AR');
+  if (typeof val === 'number') {
+    const d = new Date(Math.round((val - 25569) * 86400 * 1000));
+    return d.toLocaleDateString('es-AR');
+  }
+  return String(val);
+}
+
+// ══════════════════════════════════════════════
+//  MODAL OPEN / CLOSE
+// ══════════════════════════════════════════════
+function openImport() {
+  resetImport();
+  document.getElementById('importModal').classList.add('open');
+}
+function closeImport() {
+  document.getElementById('importModal').classList.remove('open');
+}
+document.getElementById('importModal').addEventListener('click', e => {
+  if (e.target === document.getElementById('importModal')) closeImport();
+});
+
+function resetImport() {
+  IMP.step = 1; IMP.workbook = null; IMP.sheetData = [];
+  IMP.headers = []; IMP.mapping = {}; IMP.parsed = []; IMP.warnings = [];
+  IMP.fileInfo = null;
+  document.getElementById('file-input').value = '';
+  document.getElementById('file-info').classList.remove('visible');
+  document.getElementById('sheet-select-wrap').classList.remove('visible');
+  document.getElementById('rows-detected').style.display = 'none';
+  showStep(1);
+}
+
+// ══════════════════════════════════════════════
+//  DRAG & DROP
+// ══════════════════════════════════════════════
+function dzDragOver(e) { e.preventDefault(); document.getElementById('dropzone').classList.add('drag-over'); }
+function dzDragLeave()  { document.getElementById('dropzone').classList.remove('drag-over'); }
+function dzDrop(e)      { e.preventDefault(); dzDragLeave(); handleFile(e.dataTransfer.files[0]); }
+
+function removeFile() {
+  IMP.workbook = null;
+  document.getElementById('file-input').value = '';
+  document.getElementById('file-info').classList.remove('visible');
+  document.getElementById('sheet-select-wrap').classList.remove('visible');
+  document.getElementById('rows-detected').style.display = 'none';
+  document.getElementById('btn-next').disabled = true;
+}
+
+// ══════════════════════════════════════════════
+//  FILE HANDLER
+// ══════════════════════════════════════════════
+async function handleFile(file) {
+  if (!file) return;
+  const allowed = ['.xlsx','.xls','.csv'];
+  if (!allowed.some(ext => file.name.toLowerCase().endsWith(ext))) {
+    alert('Formato no soportado. Usá .xlsx, .xls o .csv'); return;
+  }
+
+  document.getElementById('fi-name').textContent = file.name;
+  document.getElementById('fi-meta').textContent = `${fmtSize(file.size)} · ${file.type || 'spreadsheet'}`;
+  document.getElementById('file-info').classList.add('visible');
+
+  try {
+    IMP.workbook = await parseWorkbook(file);
+    IMP.fileInfo = file;
+
+    const sheetNames = IMP.workbook.SheetNames;
+    const sel = document.getElementById('sheet-select');
+    sel.innerHTML = sheetNames.map(n => `<option value="${n}">${n}</option>`).join('');
+    document.getElementById('sheet-select-wrap').classList.add('visible');
+
+    loadSheet(sheetNames[0]);
+  } catch(e) {
+    alert('Error al leer el archivo: ' + e.message);
+  }
+}
+
+function loadSheet(name) {
+  IMP.sheetData = sheetToObjects(IMP.workbook, name);
+  IMP.headers = IMP.sheetData.length ? Object.keys(IMP.sheetData[0]) : [];
+  const rd = document.getElementById('rows-detected');
+  rd.textContent = `✓ ${IMP.sheetData.length} filas detectadas`;
+  rd.style.display = 'inline-flex';
+  document.getElementById('btn-next').disabled = IMP.sheetData.length === 0;
+}
+
+function onSheetChange() {
+  const name = document.getElementById('sheet-select').value;
+  loadSheet(name);
+}
+
+// ══════════════════════════════════════════════
+//  STEP NAVIGATION
+// ══════════════════════════════════════════════
+function showStep(n) {
+  IMP.step = n;
+  [1,2,3,4].forEach(i => {
+    document.getElementById(`step${i}`).style.display = i === n ? 'block' : 'none';
+    const ind = document.getElementById(`step-ind-${i}`);
+    ind.className = 'step' + (i === n ? ' active' : i < n ? ' done' : '');
+    const numEl = ind.querySelector('.step-num');
+    numEl.textContent = i < n ? '✓' : i;
+  });
+  [1,2,3].forEach(i => {
+    const l = document.getElementById(`line-${i}`);
+    if (l) l.className = 'step-line' + (i < n ? ' done' : '');
+  });
+  document.getElementById('btn-back').style.display = n > 1 && n < 4 ? 'block' : 'none';
+  const btnNext = document.getElementById('btn-next');
+  if (n === 4) {
+    btnNext.textContent = '✓ Cerrar';
+    btnNext.onclick = closeImport;
+    btnNext.disabled = false;
+    document.getElementById('btn-back').style.display = 'none';
+  } else {
+    btnNext.onclick = stepNext;
+    btnNext.textContent = n === 3 ? '📥 Importar datos' : 'Siguiente →';
+    btnNext.disabled = false;
+  }
+}
+
+function stepNext() {
+  if (IMP.step === 1) { buildMappingUI(); showStep(2); }
+  else if (IMP.step === 2) { buildPreview(); showStep(3); }
+  else if (IMP.step === 3) { applyImport(); showStep(4); }
+  else closeImport();
+}
+function stepBack() {
+  if (IMP.step > 1) showStep(IMP.step - 1);
+}
+
+// ══════════════════════════════════════════════
+//  STEP 2 – MAPPING UI
+// ══════════════════════════════════════════════
+function buildMappingUI() {
+  const { mapping, confidence } = autoMap(IMP.headers);
+  IMP.mapping = mapping;
+
+  const confLabel = { high:'Alta', medium:'Media', low:'Baja', none:'Sin detectar' };
+  const confClass = { high:'conf-high', medium:'conf-medium', low:'conf-low', none:'conf-none' };
+
+  const opts = ['', ...IMP.headers].map(h => `<option value="${h}">${h || '— No mapear —'}</option>`).join('');
+
+  document.getElementById('mapping-grid').innerHTML = FIELDS.map(f => {
+    const mapped = mapping[f.key] || '';
+    const conf   = confidence[f.key];
+    const selOpts = ['', ...IMP.headers].map(h =>
+      `<option value="${h}" ${h === mapped ? 'selected' : ''}>${h || '— No mapear —'}</option>`
+    ).join('');
+    return `
+      <div class="map-row">
+        <div class="map-field">
+          <span class="map-field-icon">${f.icon}</span>
+          <span>${f.label}</span>
+          ${f.required ? '<span style="color:var(--accent5);font-size:10px;margin-left:2px">*</span>' : ''}
+          <span class="conf-badge ${confClass[conf]}" style="margin-left:auto">
+            ${conf !== 'none' ? '●' : '○'} ${confLabel[conf]}
+          </span>
+        </div>
+        <select class="map-select" data-field="${f.key}" onchange="onMapChange('${f.key}',this.value)">
+          ${selOpts}
+        </select>
+      </div>`;
+  }).join('');
+}
+
+function onMapChange(key, val) {
+  IMP.mapping[key] = val;
+}
+
+// ══════════════════════════════════════════════
+//  STEP 3 – PREVIEW
+// ══════════════════════════════════════════════
+function buildPreview() {
+  IMP.warnings = [];
+  const rows = IMP.sheetData;
+  const m = IMP.mapping;
+
+  // Parse rows
+  IMP.parsed = rows.map((r,i) => {
+    const get = key => m[key] ? r[m[key]] : '';
+    const nombre = String(get('nombre') || '').trim();
+    const empresa = String(get('empresa') || '').trim();
+    const sector  = String(get('sector') || '').trim();
+    const tipo    = String(get('tipo') || '').trim();
+    const fecha   = fmtDate(get('fecha'));
+    const estadoRaw = norm(String(get('estado') || tipo || ''));
+    const dotacion  = parseFloat(get('dotacion')) || null;
+    const ausentismo = parseFloat(get('ausentismo')) || null;
+
+    // Infer estado
+    let estado = 'active';
+    if (estadoRaw.includes('baja') || estadoRaw.includes('egreso') || estadoRaw.includes('desvinc')) estado = 'absent';
+    else if (estadoRaw.includes('vacac')) estado = 'vacation';
+    else if (estadoRaw.includes('licenc')) estado = 'license';
+
+    // Infer tipo
+    let tipoFinal = tipo || (estado === 'absent' ? 'Baja' : 'Alta');
+
+    if (!nombre) IMP.warnings.push(`Fila ${i+2}: sin nombre de empleado`);
+    if (!empresa) IMP.warnings.push(`Fila ${i+2}: sin empresa`);
+
+    return { nombre, empresa, sector, tipo: tipoFinal, fecha, estado, dotacion, ausentismo };
+  }).filter(r => r.nombre || r.empresa);
+
+  // Stats
+  const altas = IMP.parsed.filter(r => norm(r.tipo).includes('alta') || r.estado === 'active').length;
+  const bajas = IMP.parsed.filter(r => norm(r.tipo).includes('baja') || r.estado === 'absent').length;
+  const hasDot = IMP.parsed.some(r => r.dotacion != null);
+
+  document.getElementById('preview-stats').innerHTML = `
+    <div class="pstat"><div class="pstat-val" style="color:var(--accent)">${IMP.parsed.length}</div><div class="pstat-lbl">Filas válidas</div></div>
+    <div class="pstat"><div class="pstat-val" style="color:var(--accent3)">${altas}</div><div class="pstat-lbl">Altas / Activos</div></div>
+    <div class="pstat"><div class="pstat-val" style="color:var(--accent5)">${bajas}</div><div class="pstat-lbl">Bajas</div></div>
+    <div class="pstat"><div class="pstat-val" style="color:var(--accent4)">${[...new Set(IMP.parsed.map(r=>r.empresa).filter(Boolean))].length}</div><div class="pstat-lbl">Empresas</div></div>
+    ${hasDot ? `<div class="pstat"><div class="pstat-val" style="color:var(--accent2)">${IMP.parsed.filter(r=>r.dotacion).reduce((a,r)=>a+r.dotacion,0)}</div><div class="pstat-lbl">Dotación total</div></div>` : ''}
+  `;
+
+  // Preview table (first 8 rows)
+  const fields = ['nombre','empresa','sector','tipo','fecha','estado'];
+  const headersShow = { nombre:'Nombre', empresa:'Empresa', sector:'Sector', tipo:'Tipo', fecha:'Fecha', estado:'Estado' };
+  document.getElementById('preview-thead').innerHTML = fields.map(f => `<th>${headersShow[f]}</th>`).join('');
+  document.getElementById('preview-tbody').innerHTML = IMP.parsed.slice(0,8).map(r => {
+    const [lbl,cls] = statusMap[r.estado] || ['—',''];
+    return `<tr>
+      <td style="font-weight:600">${r.nombre || '—'}</td>
+      <td>${r.empresa || '—'}</td>
+      <td style="color:var(--text-secondary)">${r.sector || '—'}</td>
+      <td>${r.tipo || '—'}</td>
+      <td style="color:var(--text-secondary)">${r.fecha || '—'}</td>
+      <td><span class="status-badge ${cls}">${lbl}</span></td>
+    </tr>`;
+  }).join('');
+  if (IMP.parsed.length > 8) {
+    document.getElementById('preview-tbody').innerHTML +=
+      `<tr><td colspan="6" style="text-align:center;color:var(--text-secondary);padding:10px">... y ${IMP.parsed.length - 8} filas más</td></tr>`;
+  }
+
+  // Warnings (max 5)
+  document.getElementById('warn-list').innerHTML = IMP.warnings.slice(0,5).map(w =>
+    `<div class="warn-item">⚠️ ${w}</div>`
+  ).join('');
+}
+
+// ══════════════════════════════════════════════
+//  STEP 4 – APPLY IMPORT
+// ══════════════════════════════════════════════
+function applyImport() {
+  const rows = IMP.parsed;
+
+  // ── Update movements table ──
+  if (rows.some(r => r.nombre)) {
+    DATA.movements = rows.filter(r => r.nombre);
+  }
+
+  // ── Update dotacion per company if numeric dotacion present ──
+  const byEmpresa = {};
+  const ausByEmpresa = {};
+  let altasCount = {}, bajasCount = {};
+
+  rows.forEach(r => {
+    const empName = r.empresa?.trim();
+    if (!empName) return;
+
+    if (r.dotacion != null) {
+      byEmpresa[empName] = (byEmpresa[empName] || 0) + r.dotacion;
+    } else {
+      byEmpresa[empName] = (byEmpresa[empName] || 0) + 1;
+    }
+    if (r.ausentismo != null) {
+      ausByEmpresa[empName] = r.ausentismo;
+    }
+    const t = norm(r.tipo || r.estado || '');
+    if (t.includes('alta') || r.estado === 'active') altasCount[empName] = (altasCount[empName]||0)+1;
+    if (t.includes('baja') || r.estado === 'absent') bajasCount[empName] = (bajasCount[empName]||0)+1;
+  });
+
+  // ── Match to existing companies or create new ones ──
+  const COLORS = ['#4f8ef7','#7c5cfc','#22d3a5','#f7b731','#f7564a','#e056fd','#00d2d3'];
+  const ICONS  = ['🏢','⚙️','🛢️','⛰️','🏗️','🔧','🏭'];
+
+  Object.entries(byEmpresa).forEach(([name, count], idx) => {
+    const existing = DATA.empresas.find(e => norm(e.name) === norm(name));
+    if (existing) {
+      existing.dotacion = count;
+      if (ausByEmpresa[name] != null) DATA.ausentismo[existing.id] = ausByEmpresa[name];
+      if (altasCount[name]) DATA.altas[existing.id] = altasCount[name];
+      if (bajasCount[name]) DATA.bajas[existing.id] = bajasCount[name];
+    } else {
+      // New company
+      const id = name.toLowerCase().replace(/[^a-z0-9]/g,'').slice(0,12) || `emp${idx}`;
+      const color = COLORS[DATA.empresas.length % COLORS.length];
+      const icon  = ICONS[DATA.empresas.length % ICONS.length];
+      DATA.empresas.push({ id, name, dotacion: count, color, icon });
+      DATA.ausentismo[id] = ausByEmpresa[name] ?? 0;
+      DATA.altas[id]      = altasCount[name] ?? 0;
+      DATA.bajas[id]      = bajasCount[name] ?? 0;
+    }
+  });
+
+  // ── Rebuild company filter options ──
+  const sel = document.getElementById('filter-empresa');
+  sel.innerHTML = `<option value="all">Todas las empresas</option>` +
+    DATA.empresas.map(e => `<option value="${e.id}">${e.name}</option>`).join('');
+
+  // ── Refresh dashboard ──
+  setDates();
+  applyFilters();
+  buildChartTrend();
+
+  // ── Success card ──
+  const empresasImportadas = Object.keys(byEmpresa).length;
+  document.getElementById('import-summary').innerHTML = `
+    <div class="is-card"><div class="is-val" style="color:var(--accent)">${rows.length}</div><div class="is-lbl">Registros</div></div>
+    <div class="is-card"><div class="is-val" style="color:var(--accent3)">${Object.values(altasCount).reduce((a,b)=>a+b,0)}</div><div class="is-lbl">Altas</div></div>
+    <div class="is-card"><div class="is-val" style="color:var(--accent5)">${Object.values(bajasCount).reduce((a,b)=>a+b,0)}</div><div class="is-lbl">Bajas</div></div>
+    <div class="is-card"><div class="is-val" style="color:var(--accent4)">${empresasImportadas}</div><div class="is-lbl">Empresas</div></div>
+  `;
+  document.getElementById('success-sub').textContent =
+    `Se procesaron ${rows.length} registros de ${empresasImportadas} empresa${empresasImportadas!==1?'s':''} · Dashboard actualizado al ${new Date().toLocaleTimeString('es-AR')}`;
+}
+</script>
+</body>
+</html>
